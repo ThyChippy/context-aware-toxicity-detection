@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toxmod"
+version = "0.0.0"
+description = "Context-aware toxicity detection in multiplayer game chat (CONDA / DistilBERT)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Ellie Lai" }]
+
+# Runtime dependencies are intentionally unpinned here.
+dependencies = [
+  "pandas",
+  "scikit-learn",
+  "scipy",
+  "pyyaml",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "black"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+# pyflakes (F), pycodestyle (E/W), isort (I), pyupgrade (UP), flake8-bugbear (B).
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+# src layout: make the package importable without an editable install.
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
