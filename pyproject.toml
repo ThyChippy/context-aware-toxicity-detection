@@ -11,7 +11,8 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Ellie Lai" }]
 
-# Runtime dependencies are intentionally unpinned here.
+# Runtime dependencies are intentionally unpinned here; the exact pinned
+# versions for reproducibility live in requirements.txt.
 dependencies = [
   "pandas",
   "scikit-learn",
