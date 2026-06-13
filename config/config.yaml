@@ -1,0 +1,41 @@
+# Single source of truth for run configuration. Every experiment (N=0 baseline
+# vs N=5 context; DistilBERT vs RoBERTa) is a config edit, not a code edit.
+
+# Context window size. N=0 => context-blind baseline; N>0 => context-aware.
+# The only value that differs between the two configurations.
+window:
+  n: 5
+  # Separator placed between messages. Must map to the tokenizer's separator
+  # special token; validated in toxmod.model.dataset.
+  separator: " [SEP] "
+  # How each context message is rendered. The target is always rendered as bare
+  # text (no speaker prefix) so it is identical at train and serve time. Use
+  # "{text}" to drop the speaker entirely.
+  speaker_format: "[{speaker}]: {text}"
+
+# Match-grouped split. Fractions are of the whole annotated set (CONDA
+# train+valid combined). The seed fixes the split so N=0 and N>0 share the
+# exact same matches/targets, as the paired McNemar comparison requires.
+split:
+  test_size: 0.15
+  val_size: 0.15
+  seed: 42
+
+# Windowed outputs are namespaced by N so N=0 and N=5 don't clobber each other.
+paths:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  artifacts_dir: "artifacts"
+  metrics_dir: "outputs/metrics"
+
+model:
+  name: "distilbert-base-uncased"
+  num_labels: 4
+  max_length: 128
+
+training:
+  learning_rate: 2.0e-5
+  batch_size: 16
+  epochs: 4
+  weight_decay: 0.01
+  seed: 42

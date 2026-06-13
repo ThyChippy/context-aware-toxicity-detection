@@ -12,6 +12,7 @@ def test_package_imports() -> None:
 def test_subpackages_import() -> None:
     """Every subpackage imports cleanly."""
     for name in (
+        "toxmod.config",
         "toxmod.data",
         "toxmod.model",
         "toxmod.eval",
