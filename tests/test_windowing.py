@@ -99,6 +99,23 @@ def test_format_target_has_no_speaker_prefix() -> None:
     assert "[alice]: target here" not in result
 
 
+def test_normalize_speaker_marks_self_and_other() -> None:
+    """With normalize_speaker on, context handles become SELF/OTHER vs the target."""
+    msgs = [
+        Message(match_id=1, seq=10, speaker="alice", text="mine"),
+        Message(match_id=1, seq=20, speaker="bob", text="theirs"),
+        Message(match_id=1, seq=30, speaker="alice", text="target"),
+    ]
+    fmt = ContextFormatter(
+        n=5,
+        separator=" [SEP] ",
+        speaker_format="[{speaker}]: {text}",
+        normalize_speaker=True,
+    )
+    # target's author is alice → her earlier line is SELF, bob's is OTHER.
+    assert fmt.build(msgs, 2) == "[SELF]: mine [SEP] [OTHER]: theirs [SEP] target"
+
+
 def test_strip_speaker_via_config() -> None:
     """speaker_format='{text}' drops the speaker with no code change."""
     fmt = ContextFormatter(n=5, separator=" [SEP] ", speaker_format="{text}")

@@ -12,6 +12,9 @@ window:
   # text (no speaker prefix) so it is identical at train and serve time. Use
   # "{text}" to drop the speaker entirely.
   speaker_format: "[{speaker}]: {text}"
+  # When true, context speakers become SELF/OTHER relative to the target's
+  # author. Needs the sender id at serve time.
+  normalize_speaker: false
 
 # Match-grouped split. Fractions are of the whole annotated set (CONDA
 # train+valid combined). The seed fixes the split so N=0 and N>0 share the

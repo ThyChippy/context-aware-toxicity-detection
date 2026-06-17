@@ -22,6 +22,7 @@ class WindowConfig:
     n: int
     separator: str
     speaker_format: str
+    normalize_speaker: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,7 @@ def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> Config:
             n=int(raw["window"]["n"]),
             separator=str(raw["window"]["separator"]),
             speaker_format=str(raw["window"]["speaker_format"]),
+            normalize_speaker=bool(raw["window"].get("normalize_speaker", False)),
         ),
         split=SplitConfig(
             test_size=float(raw["split"]["test_size"]),

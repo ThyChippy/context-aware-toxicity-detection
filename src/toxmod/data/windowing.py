@@ -12,7 +12,9 @@ message with ``seq`` >= the target's, and never crosses a match boundary.
 Context messages are rendered via ``speaker_format`` and joined by the
 separator; the target is appended as bare text (no speaker prefix) so its
 rendering is identical at train and serve time. With ``N = 0`` the window is
-just the target text.
+just the target text. When ``normalize_speaker`` is set, context speakers
+become ``SELF``/``OTHER`` relative to the target's author — this needs the
+sender id at serve time.
 """
 
 from __future__ import annotations
@@ -61,10 +63,21 @@ def select_context(
     return prior[-n:]
 
 
+# Role tokens used in place of the raw handle when ``normalize_speaker`` is on.
+SELF_ROLE = "SELF"
+OTHER_ROLE = "OTHER"
+
+
 class ContextFormatter:
     """Formats a target message plus its context into one model-input string."""
 
-    def __init__(self, n: int, separator: str, speaker_format: str) -> None:
+    def __init__(
+        self,
+        n: int,
+        separator: str,
+        speaker_format: str,
+        normalize_speaker: bool = False,
+    ) -> None:
         """Initialise the formatter.
 
         Args:
@@ -73,20 +86,28 @@ class ContextFormatter:
             speaker_format: Template for a context message, with ``{speaker}`` and
                 ``{text}`` fields (e.g. ``"[{speaker}]: {text}"``). Use ``"{text}"``
                 to drop the speaker entirely.
+            normalize_speaker: If true, render ``{speaker}`` as ``SELF``/``OTHER``
+                relative to the target's author instead of the raw handle.
         """
         self.n = n
         self.separator = separator
         self.speaker_format = speaker_format
+        self.normalize_speaker = normalize_speaker
 
-    def _render_context(self, message: Message) -> str:
-        """Render one context message via ``speaker_format``."""
-        return self.speaker_format.format(speaker=message.speaker, text=message.text)
+    def _render_context(self, message: Message, target_speaker: str) -> str:
+        """Render one context message, applying speaker normalisation if enabled."""
+        if self.normalize_speaker:
+            speaker = SELF_ROLE if message.speaker == target_speaker else OTHER_ROLE
+        else:
+            speaker = message.speaker
+        return self.speaker_format.format(speaker=speaker, text=message.text)
 
     def format(self, target: Message, context: Sequence[Message]) -> str:
         """Build the input string for a target and its context.
 
         Args:
-            target: The target message; its ``text`` is rendered bare.
+            target: The target message; its ``text`` is rendered bare, and its
+                ``speaker`` is used only for ``SELF``/``OTHER`` normalisation.
             context: Context messages in chronological order (as returned by
                 :func:`select_context`); empty for the baseline.
 
@@ -94,7 +115,7 @@ class ContextFormatter:
             ``"[s1]: t1 [SEP] [s2]: t2 [SEP] target"``, or just the target text
             when there is no context.
         """
-        rendered = [self._render_context(m) for m in context]
+        rendered = [self._render_context(m, target.speaker) for m in context]
         rendered.append(target.text)
         return self.separator.join(rendered)
 
