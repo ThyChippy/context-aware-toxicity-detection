@@ -7,3 +7,10 @@ numpy==2.2.6
 scikit-learn==1.7.2
 scipy==1.17.1
 pyyaml==6.0.3
+
+# Model — DistilBERT fine-tuning + inference (accelerate is required by the HF
+# Trainer at runtime; metrics use scikit-learn, not the HF `evaluate` library)
+torch==2.11.0
+transformers==5.11.0
+datasets==5.0.0
+accelerate==1.14.0
