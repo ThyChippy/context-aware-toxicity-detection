@@ -1,7 +1,18 @@
 """Hugging Face dataset wrapping and tokenisation.
 
-Loads the windowed splits produced by ``prepare_data.py`` and tokenises them
-for the ``Trainer``.
+Loads the windowed splits produced by ``prepare_data.py`` and tokenises them.
+Two invariants are enforced here:
+
+1. The target must survive truncation. The window places context first and the
+   target last, and the default right-side truncation would chop the target off
+   long windows, so the tokenizer is set to ``truncation_side = "left"`` —
+   over-long windows lose their oldest context, never the target.
+
+2. The window separator must be the tokenizer's real separator token.
+   :func:`validate_separator` asserts the configured separator maps to a single
+   ``sep_token`` id, so switching backbones (e.g. RoBERTa, whose separator is
+   ``</s>``) without updating ``window.separator`` fails instead of silently
+   feeding the model literal bracket tokens.
 """
 
 from __future__ import annotations
@@ -18,16 +29,44 @@ _LABEL_COLUMN = "label_id"
 _TARGET_COLUMN = "labels"
 
 
-def build_tokenizer(config: Config) -> PreTrainedTokenizerBase:
-    """Load the tokenizer for the configured model.
+def validate_separator(tokenizer: PreTrainedTokenizerBase, separator: str) -> None:
+    """Assert the config separator maps to the tokenizer's single sep token.
 
     Args:
-        config: Run configuration (uses ``model.name``).
+        tokenizer: The loaded tokenizer.
+        separator: The ``window.separator`` string from config (e.g. ``" [SEP] "``).
+
+    Raises:
+        ValueError: if the separator does not contain the tokenizer's
+            ``sep_token`` or that token does not encode to exactly one id.
+    """
+    sep_token = tokenizer.sep_token
+    if sep_token is None or sep_token not in separator:
+        raise ValueError(
+            f"window.separator {separator!r} must contain the tokenizer's "
+            f"separator token {sep_token!r}. Update config to match the backbone."
+        )
+    encoded = tokenizer.encode(sep_token, add_special_tokens=False)
+    if encoded != [tokenizer.sep_token_id]:
+        raise ValueError(
+            f"Separator token {sep_token!r} did not encode to a single special "
+            f"token id (got {encoded}); the formatter/tokenizer are mismatched."
+        )
+
+
+def build_tokenizer(config: Config) -> PreTrainedTokenizerBase:
+    """Load the tokenizer, configured to keep the target message on truncation.
+
+    Args:
+        config: Run configuration (uses ``model.name`` and ``window.separator``).
 
     Returns:
-        The loaded tokenizer.
+        The tokenizer with ``truncation_side = "left"`` and a validated separator.
     """
     tokenizer = AutoTokenizer.from_pretrained(config.model.name)
+    # Keep the target (end of the window); drop oldest context first.
+    tokenizer.truncation_side = "left"
+    validate_separator(tokenizer, config.window.separator)
     return tokenizer
 
 
