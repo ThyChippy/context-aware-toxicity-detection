@@ -5,15 +5,20 @@ different ``training.seed`` values typically differ by ~0.5-1 macro-F1 point,
 so a one-seed N=0 vs N>0 gap can be luck. This retrains the configured ``N``
 over several training seeds and reports mean ± std of macro-F1 and
 implicit-F1. Only ``training.seed`` is varied; ``split.seed`` is held fixed so
-the held-out test set stays identical across seeds.
+the held-out test set stays identical across seeds. Each seed's model weights
+go to a temporary directory and are removed after evaluation — only the
+per-seed metrics and the aggregate summary are kept.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import statistics
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 
 from toxmod.config import Config
 from toxmod.data.loader import IMPLICIT_LABEL
@@ -101,17 +106,22 @@ def run_seed_sweep(config: Config, seeds: Sequence[int]) -> SeedSummary:
     n = config.window.n
     runs: list[SeedRun] = []
     for seed in seeds:
+        # Model weights go to a temp dir removed after eval; only metrics are kept.
+        tmp_artifacts = Path(tempfile.mkdtemp(prefix=f"toxmod_seed{seed}_n{n}_"))
         seed_config = replace(
             config,
             training=replace(config.training, seed=seed),
             paths=replace(
                 config.paths,
-                artifacts_dir=config.paths.artifacts_dir / "seeds" / f"seed{seed}",
+                artifacts_dir=tmp_artifacts,
                 metrics_dir=config.paths.metrics_dir / "seeds" / f"seed{seed}",
             ),
         )
-        train(seed_config)
-        metrics = evaluate_run(seed_config)
+        try:
+            train(seed_config)
+            metrics = evaluate_run(seed_config)
+        finally:
+            shutil.rmtree(tmp_artifacts, ignore_errors=True)
         runs.append(
             SeedRun(
                 seed=seed,
