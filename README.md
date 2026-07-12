@@ -49,6 +49,85 @@ scripts/download_conda.sh
 CSVs into `data/raw/` (which is gitignored) and cleans up after itself. Running
 it twice is harmless.
 
+## Usage
+
+Every step reads `config/config.yaml`, so set `window.n` and any other options
+there first (see [Configuration](#configuration)). With the package installed
+in editable mode the scripts run directly; otherwise prefix them with
+`PYTHONPATH=src`.
+
+### Quick start
+
+```bash
+# 1. Build the context windows for the configured N  -> data/processed/n{N}/
+python scripts/prepare_data.py
+
+# 2. Train DistilBERT (GPU recommended)              -> artifacts/n{N}/
+python scripts/run_training.py
+
+# 3. Evaluate on the held-out test set               -> outputs/metrics/n{N}/
+python scripts/run_eval.py
+```
+
+If training on Colab, install everything except torch (Colab already ships a
+CUDA build) and copy `artifacts/n{N}/` off the machine before the session ends.
+
+### Other tasks
+
+```bash
+# Compare baseline vs context-aware. Run prepare/train/eval for both N=0
+# and N=5 first.
+python scripts/run_compare.py --baseline 0 --context 5
+
+# Retrain over several seeds to see how much results move with seed alone.
+python scripts/run_seeds.py --seeds 42,43,44,45,46
+```
+
+### Configuration
+
+Everything lives in `config/config.yaml`:
+
+| Key | Meaning |
+|---|---|
+| `window.n` | context size; `0` is the baseline, `>0` context-aware |
+| `window.separator` | string placed between messages (maps to the tokenizer's `[SEP]`) |
+| `window.speaker_format` | how a context message is rendered; `"{text}"` drops the speaker |
+| `window.normalize_speaker` | replace player handles with `SELF`/`OTHER` |
+| `split.{test_size,val_size,seed}` | match-grouped split fractions and seed |
+| `model.{name,num_labels,max_length}` | backbone, number of classes, tokenisation length |
+| `training.{learning_rate,batch_size,epochs,weight_decay,seed}` | fine-tuning hyperparameters |
+| `paths.*` | data, artifact and metrics locations |
+
+A serving artifact and the config must match: `artifacts/n{N}/` is a matched
+pair with `window.*` and `model.*`, so train and serve with the same settings.
+
+## Dataset
+
+CONDA (Dota 2) has around 45K utterances across roughly 1.9K matches, labelled
+at the utterance level with four classes: explicit toxic (E), implicit toxic
+(I), action (A) and other (O). The official test split is unlabelled because it
+powers a competition leaderboard, so the annotated train and validation data
+are combined and re-split here into a new match-grouped train/val/test.
+
+The classes are imbalanced (O 74%, E 13%, A 6%, I 6%), which is why training
+uses a class-weighted loss and evaluation reports per-class metrics rather than
+raw accuracy. The rare implicit class is the main target of the context
+comparison. Messages are ordered within a match by `chatTime` (seconds, and
+sometimes negative for pre-game chat); the windowing only ever gathers
+strictly-prior messages as context.
+
+## Development
+
+```bash
+pytest              # all tests
+ruff check .        # lint
+black --check .     # formatting
+```
+
+The windowing and splitter tests guard against data leakage (future messages or
+cross-match contamination), and the formatter test checks that the live input
+is identical to what training produces.
+
 ## License
 
 Code is MIT licensed (declared in `pyproject.toml`). The CONDA dataset is
