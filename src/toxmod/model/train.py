@@ -25,6 +25,7 @@ from transformers import (
 from toxmod.config import Config
 from toxmod.data.loader import ID2LABEL, LABEL2ID
 from toxmod.eval.metrics import build_compute_metrics
+from toxmod.model.artifact import save_run_metadata
 from toxmod.model.dataset import (
     build_tokenizer,
     load_windowed_splits,
@@ -125,4 +126,6 @@ def train(config: Config) -> Path:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     trainer.save_model(str(artifact_dir))
     tokenizer.save_pretrained(str(artifact_dir))
+    # Stamp the serving-relevant config so serving can verify it matches.
+    save_run_metadata(config, artifact_dir)
     return artifact_dir
