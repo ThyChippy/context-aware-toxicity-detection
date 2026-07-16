@@ -18,10 +18,13 @@ dependencies = [
   "scikit-learn",
   "scipy",
   "pyyaml",
+  "pydantic",
   "torch",
   "transformers",
   "datasets",
   "accelerate",
+  "fastapi",
+  "uvicorn",
 ]
 
 [project.optional-dependencies]
