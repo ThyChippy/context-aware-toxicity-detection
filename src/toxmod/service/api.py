@@ -3,8 +3,8 @@
 Each incoming message is formatted with the same :class:`ContextFormatter`
 used in training, classified, and then appended to its lobby's buffer as
 context for the next call — appended after the window is built, so a message
-is never in its own context. ``POST /moderate`` performs that one
-``classify`` step.
+is never in its own context. Both transports (``POST /moderate`` and
+``WS /ws/{lobby_id}``) share that one ``classify`` step.
 
 :func:`create_app` takes injected dependencies so tests can use a fake
 classifier; :func:`get_app` wires the real artifact from config::
@@ -17,7 +17,8 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Protocol
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 
 from toxmod.config import load_config
 from toxmod.data.windowing import ContextFormatter, Message
@@ -50,7 +51,8 @@ def create_app(
         buffers: Per-lobby rolling context state.
 
     Returns:
-        A configured :class:`FastAPI` app exposing ``POST /moderate``.
+        A configured :class:`FastAPI` app exposing ``POST /moderate`` and
+        ``WS /ws/{lobby_id}``.
     """
     app = FastAPI(title="toxmod moderation API")
 
@@ -74,6 +76,26 @@ def create_app(
     @app.post("/moderate", response_model=ModerateResponse)
     def moderate(request: ModerateRequest) -> ModerateResponse:
         return classify(request.lobby_id, request.speaker, request.message)
+
+    @app.websocket("/ws/{lobby_id}")
+    async def moderate_stream(websocket: WebSocket, lobby_id: str) -> None:
+        """Stream verdicts: receive ``{speaker, message}`` JSON, send a verdict."""
+        await websocket.accept()
+        try:
+            while True:
+                payload = await websocket.receive_json()
+                speaker = str(payload.get("speaker", "")).strip()
+                message = str(payload.get("message", "")).strip()
+                if not speaker or not message:
+                    await websocket.send_json(
+                        {"error": "speaker and message are required"}
+                    )
+                    continue
+                # Run the (blocking) classification off the event loop.
+                response = await run_in_threadpool(classify, lobby_id, speaker, message)
+                await websocket.send_json(response.model_dump())
+        except WebSocketDisconnect:
+            return
 
     return app
 

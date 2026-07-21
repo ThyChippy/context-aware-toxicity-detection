@@ -108,3 +108,28 @@ def test_serving_window_is_byte_identical_to_training() -> None:
     online = fmt.format(Message(0, 0, "carol", "report"), buffers.context("L"))
 
     assert online == offline
+
+
+def test_websocket_streams_verdicts_with_context() -> None:
+    """The WS transport classifies in lobby context, just like POST /moderate."""
+    fake = _FakeClassifier()
+    client = _client(fake)
+    with client.websocket_connect("/ws/A") as ws:
+        ws.send_json({"speaker": "alice", "message": "hi"})
+        first = ws.receive_json()
+        ws.send_json({"speaker": "bob", "message": "you are trash"})
+        second = ws.receive_json()
+
+    assert first["label"] == "O"
+    assert set(second["scores"]) == {"O", "E", "I", "A"}
+    # The second message saw the first as context (shared buffer + formatter).
+    assert fake.windows[-1] == "[alice]: hi [SEP] you are trash"
+
+
+def test_websocket_rejects_missing_fields() -> None:
+    """A malformed WS payload yields an error message, not a crash."""
+    client = _client(_FakeClassifier())
+    with client.websocket_connect("/ws/A") as ws:
+        ws.send_json({"speaker": "alice"})  # no message
+        resp = ws.receive_json()
+    assert "error" in resp
