@@ -31,6 +31,8 @@ config edit, not a code change.
 
 - Python 3.11
 - git (used to fetch the dataset)
+- A GPU for training; a free Google Colab T4 is what I used. The API itself
+  runs fine on CPU (roughly 30-70 ms per message).
 
 ### Installation
 
@@ -67,10 +69,29 @@ python scripts/run_training.py
 
 # 3. Evaluate on the held-out test set               -> outputs/metrics/n{N}/
 python scripts/run_eval.py
+
+# 4. Serve the trained model
+uvicorn toxmod.service.api:get_app --factory --port 8000
 ```
 
 If training on Colab, install everything except torch (Colab already ships a
 CUDA build) and copy `artifacts/n{N}/` off the machine before the session ends.
+
+### Calling the API
+
+A request is a message plus its lobby and sender; the response is the predicted
+label, the per-class scores and the server-side latency:
+
+```bash
+curl -X POST localhost:8000/moderate -H 'Content-Type: application/json' \
+  -d '{"lobby_id": "match-42", "speaker": "alice", "message": "you are trash"}'
+# -> {"label": "E", "label_id": 1, "scores": {"O": .01, "E": .96, "I": .02, "A": .01}, "latency_ms": 41.2}
+```
+
+The server keeps an independent rolling buffer of the last `N` messages per
+lobby. It rebuilds the context window with the shared formatter, classifies the
+message, then appends it so it becomes context for the next call. Interactive
+docs are at `http://localhost:8000/docs`.
 
 ### Other tasks
 
@@ -82,6 +103,21 @@ python scripts/run_compare.py --baseline 0 --context 5
 # Retrain over several seeds to see how much results move with seed alone.
 python scripts/run_seeds.py --seeds 42,43,44,45,46
 ```
+
+### Run with Docker
+
+The Dockerfile packages the API and the trained model into one CPU-only image,
+so no GPU or Python setup is needed to serve. A trained artifact must exist at
+`artifacts/n{N}/` first (see Quick start); it is copied into the image.
+
+```bash
+docker build -t toxmod .
+docker run -p 8000:8000 toxmod
+```
+
+The container serves straight away, with no training or dataset download. At
+startup the API checks that the baked-in artifact matches the baked-in config
+and refuses to start otherwise.
 
 ### Configuration
 
@@ -100,6 +136,21 @@ Everything lives in `config/config.yaml`:
 
 A serving artifact and the config must match: `artifacts/n{N}/` is a matched
 pair with `window.*` and `model.*`, so train and serve with the same settings.
+
+### Repository layout
+
+```text
+config/config.yaml      all run settings
+data/{raw,processed}/   CONDA CSVs / windowed splits (gitignored)
+src/toxmod/
+  data/    loader, splitter, windowing (the shared formatter)
+  model/   dataset (tokenisation), train, predict
+  eval/    metrics, evaluate, compare, mcnemar, seeds
+  service/ api (FastAPI), buffers (per-lobby state), schemas
+scripts/   download_conda.sh, prepare_data, run_training, run_eval, run_compare, run_seeds
+tests/     unit tests (leakage guards, formatting, metrics, API)
+artifacts/, outputs/    saved models / metrics (gitignored)
+```
 
 ## Dataset
 

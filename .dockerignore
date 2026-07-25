@@ -1,0 +1,25 @@
+# Keep the build context (and image) small. NOTE: artifacts/ is intentionally NOT
+# ignored — the trained model is baked into the image (see Dockerfile).
+.git
+.gitignore
+.venv
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.ipynb_checkpoints
+
+# Not needed to serve the API
+data/
+outputs/
+notebooks/
+ui/
+
+# Dev-only files
+tests/
+docker-compose.yml
+Dockerfile
+.dockerignore
+README.md
+.DS_Store
