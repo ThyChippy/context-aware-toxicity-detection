@@ -29,6 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "black"]
+ui = ["streamlit", "requests"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
