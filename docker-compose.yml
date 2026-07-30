@@ -1,0 +1,21 @@
+# Demo stack: the moderation API + the Streamlit mock-lobby UI.
+#
+#   docker compose up
+#
+# UI:  http://localhost:8501       API docs: http://localhost:8000/docs
+
+services:
+  api:
+    build: .                # the root Dockerfile (trained model baked in)
+    image: toxmod
+    ports:
+      - "8000:8000"
+
+  ui:
+    build: ./ui
+    ports:
+      - "8501:8501"
+    environment:
+      TOXMOD_API_URL: "http://api:8000"
+    depends_on:
+      - api

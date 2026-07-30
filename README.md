@@ -25,6 +25,24 @@ results can be put down to the context alone.
 All run settings live in `config/config.yaml`, so switching configuration is a
 config edit, not a code change.
 
+## Example
+
+The live endpoint classifies each message in its lobby's running context:
+
+```text
+POST /moderate   (lobby "match-42", N=5 context)
+
+[alice]  gg wp all                          -> O
+[bob]    nice ward placement                -> O
+[carol]  you are actual garbage uninstall   -> E
+[alice]  report carol                       -> A
+```
+
+There is also a small Streamlit UI (`ui/app.py`) that wraps this: type messages
+into a mock lobby and watch them get flagged. Run it with `docker compose up`
+(API and UI together) or `streamlit run ui/app.py` against a running API (see
+[Demo UI](#demo-ui)).
+
 ## Getting started
 
 ### Prerequisites
@@ -118,6 +136,30 @@ docker run -p 8000:8000 toxmod
 The container serves straight away, with no training or dataset download. At
 startup the API checks that the baked-in artifact matches the baked-in config
 and refuses to start otherwise.
+
+### Demo UI
+
+The Streamlit UI (`ui/app.py`) is a mock lobby: type messages and watch each
+one get flagged in its running context. It does no detection itself; it only
+calls the API. Two ways to run it:
+
+```bash
+# API and UI together: UI on :8501, API on :8000
+docker compose up
+
+# Or against an API that is already running
+TOXMOD_API_URL=http://localhost:8000 streamlit run ui/app.py
+```
+
+The sidebar's "Run scripted context demo" button plays a short conversation
+whose final line is harmless on its own but toxic given the build-up, which is
+the easiest way to see context change a verdict.
+
+### WebSocket streaming
+
+Besides `POST /moderate`, the API exposes `WS /ws/{lobby_id}`: send
+`{"speaker": ..., "message": ...}` frames and receive one verdict per message.
+It shares the same per-lobby context and formatter as the REST endpoint.
 
 ### Configuration
 
