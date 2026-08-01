@@ -22,6 +22,18 @@ It is one system with two configurations, selected by the context window size `N
 Because the baseline is the same model run with `N = 0`, any difference in
 results can be put down to the context alone.
 
+The main parts:
+
+- a fine-tuned DistilBERT classifier over four classes: explicit toxic (E),
+  implicit toxic (I), action (A) and other (O);
+- a match-grouped train/val/test split, so no match appears in more than one
+  split;
+- one shared formatter used by both training and serving, so the live model
+  sees exactly the input format it was trained on;
+- a FastAPI service that keeps an independent rolling context per lobby;
+- evaluation tooling: per-class metrics, an explicit/implicit breakdown,
+  McNemar's test and a multi-seed variance sweep.
+
 All run settings live in `config/config.yaml`, so switching configuration is a
 config edit, not a code change.
 
@@ -49,6 +61,8 @@ into a mock lobby and watch them get flagged. Run it with `docker compose up`
 
 - Python 3.11
 - git (used to fetch the dataset)
+- Around 2 GB of free disk for a local install, or about 3 GB to build the
+  Docker image (see [Storage footprint](#storage-footprint))
 - A GPU for training; a free Google Colab T4 is what I used. The API itself
   runs fine on CPU (roughly 30-70 ms per message).
 
@@ -68,6 +82,20 @@ scripts/download_conda.sh
 `download_conda.sh` clones the upstream CONDA repository, copies the dataset
 CSVs into `data/raw/` (which is gitignored) and cleans up after itself. Running
 it twice is harmless.
+
+### Storage footprint
+
+| Component | Size | Notes |
+|---|---|---|
+| Installed dependencies (`.venv`) | ~1.2 GB | torch, transformers and the scientific stack |
+| Trained model (`artifacts/n{N}/`) | ~256 MB | portable `.safetensors` weights |
+| Dataset (`data/`) | ~15 MB | fetched from upstream |
+| Hugging Face cache (training only) | ~260 MB | the base DistilBERT, downloaded on first train |
+| Local install total | ~1.5-2 GB | dependencies + model + data (+ HF cache if training) |
+| Docker image | ~2.65 GB | dependencies + model baked in |
+
+The model artifact is the same ~256 MB on any machine; only the dependency
+stack varies a little between operating systems.
 
 ## Usage
 
@@ -220,6 +248,17 @@ black --check .     # formatting
 The windowing and splitter tests guard against data leakage (future messages or
 cross-match contamination), and the formatter test checks that the live input
 is identical to what training produces.
+
+## Status
+
+The data pipeline, training, evaluation (significance testing and seed
+variance), the serving API (REST and WebSocket), Docker packaging and the
+Streamlit demo are implemented and tested. Still to come:
+
+- results from a full multi-seed training run (per-class P/R/F1, macro-F1,
+  explicit vs implicit, McNemar, latency);
+- possible extensions: a RoBERTa backbone, and generalisation to the
+  Conversations Gone Awry corpus.
 
 ## License
 
